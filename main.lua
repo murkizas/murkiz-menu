@@ -852,7 +852,7 @@ topBarFill.BorderSizePixel = 0
 topBarFill.ZIndex = 4
 topBarFill.Parent = topBar
 
-local brandTitle = label(topBar, "MURKIZ  CTRL", 12, TEXT, Enum.Font.GothamBlack)
+local brandTitle = label(topBar, "BY MURKIZ", 14, TEXT, Enum.Font.GothamBlack)
 brandTitle.Size = UDim2.fromOffset(130, 20)
 brandTitle.Position = UDim2.fromOffset(14, 6)
 brandTitle.ZIndex = 5
