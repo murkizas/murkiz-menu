@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService     = game:GetService("TweenService")
 local Lighting         = game:GetService("Lighting")
 local SoundService     = game:GetService("SoundService")
+local HttpService      = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera      = workspace.CurrentCamera
@@ -90,8 +91,8 @@ local TARGET_PARTS = { "Head", "UpperTorso", "Torso", "HumanoidRootPart" }
 -- PAID VERSION ACCESS CONTROL
 ------------------------------------------------------------------
 local PaidAccess = {
-	Unlocked = false, -- pakeisk į true tik tada, kai aktyvuota Paid versija
-	KeyInput = "",
+	Unlocked   = false,
+	KeyInput   = "",
 	StatusText = "LOCKED (FREE / TRIAL)",
 }
 
@@ -100,10 +101,16 @@ local VALID_PAID_KEYS = {
 	["MURKIZ-PRO-2026"] = true,
 }
 
+local PaidConfig = {
+	SilentLockAssist = false,
+	RadarOverlay     = false,
+	AutoLootPing     = false,
+	PriorityTarget   = false,
+}
+
 local function hasPaidAccess()
 	return PaidAccess.Unlocked == true
 end
-
 
 ------------------------------------------------------------------
 -- SOUND FEEDBACK (ON / OFF)
@@ -139,17 +146,17 @@ end
 -- FULLBRIGHT EVERYWHERE / LIGHTING BACKUP & RESTORE
 ------------------------------------------------------------------
 local originalLighting = {
-	Brightness           = Lighting.Brightness,
-	Ambient              = Lighting.Ambient,
-	OutdoorAmbient       = Lighting.OutdoorAmbient,
-	GlobalShadows        = Lighting.GlobalShadows,
-	FogEnd               = Lighting.FogEnd,
-	FogStart             = Lighting.FogStart,
-	FogColor             = Lighting.FogColor,
-	ClockTime            = Lighting.ClockTime,
-	ExposureCompensation = Lighting.ExposureCompensation,
-	ColorShift_Top       = Lighting.ColorShift_Top,
-	ColorShift_Bottom    = Lighting.ColorShift_Bottom,
+	Brightness               = Lighting.Brightness,
+	Ambient                  = Lighting.Ambient,
+	OutdoorAmbient           = Lighting.OutdoorAmbient,
+	GlobalShadows            = Lighting.GlobalShadows,
+	FogEnd                   = Lighting.FogEnd,
+	FogStart                 = Lighting.FogStart,
+	FogColor                 = Lighting.FogColor,
+	ClockTime                = Lighting.ClockTime,
+	ExposureCompensation     = Lighting.ExposureCompensation,
+	ColorShift_Top           = Lighting.ColorShift_Top,
+	ColorShift_Bottom        = Lighting.ColorShift_Bottom,
 	EnvironmentDiffuseScale  = Lighting.EnvironmentDiffuseScale,
 	EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
 }
@@ -757,6 +764,7 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Camera.Value + 1,
 		PaidConfig.AutoLootPing = false
 		PaidConfig.PriorityTarget = false
 	end
+
 	local targetPos = (Config.Combat.FixedSpotEnabled and lockedSpotPos) or getTarget()
 	if not targetPos then return end
 
@@ -852,7 +860,7 @@ topBarFill.BorderSizePixel = 0
 topBarFill.ZIndex = 4
 topBarFill.Parent = topBar
 
-local brandTitle = label(topBar, "BY MURKIZ", 14, TEXT, Enum.Font.GothamBlack)
+local brandTitle = label(topBar, "BY MURKIZ", 13, TEXT, Enum.Font.GothamBlack)
 brandTitle.Size = UDim2.fromOffset(130, 20)
 brandTitle.Position = UDim2.fromOffset(14, 6)
 brandTitle.ZIndex = 5
@@ -1225,7 +1233,9 @@ local function makeTileToggle(grid, title, subText, default, cb)
 		if not silent then
 			playToggleSound(state)
 		end
-		if cb then cb(state) end
+		if cb then
+			cb(state)
+		end
 	end
 
 	track(tile.MouseButton1Click:Connect(function()
@@ -1271,14 +1281,19 @@ local function makeTileAction(grid, title, subText, cb)
 
 	track(tile.MouseButton1Click:Connect(function()
 		playToggleSound(true)
-		if cb then cb(tLbl, sLbl) end
+		if cb then
+			cb(tLbl, sLbl)
+		end
 	end))
 end
 
 local function makeTileCycle(grid, title, values, initial, cb)
 	local idx = 1
 	for i, v in ipairs(values) do
-		if v == initial then idx = i; break end
+		if v == initial then
+			idx = i
+			break
+		end
 	end
 
 	local tile = Instance.new("TextButton")
@@ -1305,7 +1320,9 @@ local function makeTileCycle(grid, title, values, initial, cb)
 		local val = values[idx]
 		sLbl.Text = tostring(val)
 		playToggleSound(true)
-		if cb then cb(val) end
+		if cb then
+			cb(val)
+		end
 	end))
 end
 
@@ -1353,10 +1370,13 @@ local function makeTileSlider(grid, title, min, max, default, step, cb)
 		local r = math.clamp((x - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
 		local raw = min + r * (max - min)
 		local v = math.clamp(math.floor(raw / step + 0.5) * step, min, max)
+		curVal = v
 		local sr = (v - min) / (max - min)
 		fill.Size = UDim2.new(sr, 0, 1, 0)
 		vLbl.Text = tostring(v)
-		if cb then cb(v) end
+		if cb then
+			cb(v)
+		end
 	end
 
 	track(bar.InputBegan:Connect(function(i)
@@ -1377,9 +1397,7 @@ local function makeTileSlider(grid, title, min, max, default, step, cb)
 	end))
 end
 
--- PAID VERSION ONLY kortelės
 local paidFeatureSetters = {}
-
 local function makePaidTileToggle(grid, title, subText, cb)
 	local tile = Instance.new("TextButton")
 	tile.BackgroundColor3 = TILE_BG
@@ -1415,7 +1433,6 @@ local function makePaidTileToggle(grid, title, subText, cb)
 	corner(badge, 4)
 
 	local state = false
-
 	local function refreshLock()
 		local unlocked = hasPaidAccess()
 		if not unlocked and state then
@@ -1449,7 +1466,9 @@ local function makePaidTileToggle(grid, title, subText, cb)
 		if not silent then
 			playToggleSound(state)
 		end
-		if cb then cb(state) end
+		if cb then
+			cb(state)
+		end
 	end
 
 	track(tile.MouseButton1Click:Connect(function()
@@ -1469,13 +1488,13 @@ local function makePaidTileToggle(grid, title, subText, cb)
 end
 
 ------------------------------------------------------------------
--- CREATE PAGES & SECTIONS
+-- PAGES & CONTROLS
 ------------------------------------------------------------------
-local homePage = createPage("Home", "Home", 1, navContainer)
-local combatPage = createPage("Combat", "Combat", 2, navContainer)
-local visualsPage = createPage("Visuals", "Visuals", 3, navContainer)
-local configPage = createPage("Config", "Config", 4, navContainer)
-local paidPage = createPage("Paid", "PAID ONLY", 5, navContainer)
+local homePage     = createPage("Home", "Home", 1, navContainer)
+local combatPage   = createPage("Combat", "Combat", 2, navContainer)
+local visualsPage  = createPage("Visuals", "Visuals", 3, navContainer)
+local configPage   = createPage("Config", "Config", 4, navContainer)
+local paidPage     = createPage("Paid", "PAID ONLY", 5, navContainer)
 local settingsPage = createPage("Settings", "Settings", 1, bottomNav)
 
 local setAimEnabled, setAlwaysOn, setShowFov, setFixedSpot, setChamsEnabled, setFullbright
@@ -1512,7 +1531,6 @@ local function applyPresetConfig(presetName)
 		Config.Chams.ShowEnemies = true
 		Config.Chams.ShowTeammates = true
 	end
-
 	if setAimEnabled then setAimEnabled(Config.Aimbot.Enabled, true) end
 	if setAlwaysOn then setAlwaysOn(Config.Aimbot.AlwaysOn, true) end
 	if setShowFov then setShowFov(Config.Aimbot.ShowFOV, true) end
@@ -1521,7 +1539,6 @@ local function applyPresetConfig(presetName)
 	updateEsp()
 end
 
--- HOME PAGE
 local sceneGrid = createBlock(homePage, "Scene", { "Default", "LEGIT", "50/50", "DETECTED" }, "Default", function(preset)
 	if preset == "Default" then
 		Config.Aimbot.Smoothness = 2
@@ -1560,40 +1577,39 @@ makeTileToggle(homeEspGrid, "ESP HP", "Health bar info", Config.Visuals.ESP.Show
 makeTileToggle(homeEspGrid, "ESP Armour", "Armour value", Config.Visuals.ESP.ShowArmour, function(v) Config.Visuals.ESP.ShowArmour = v; updateEsp() end)
 makeTileToggle(homeEspGrid, "ESP Weapon", "Equipped tool", Config.Visuals.ESP.ShowWeapon, function(v) Config.Visuals.ESP.ShowWeapon = v; updateEsp() end)
 makeTileToggle(homeEspGrid, "ESP Distance", "Meters away", Config.Visuals.ESP.ShowDistance, function(v) Config.Visuals.ESP.ShowDistance = v; updateEsp() end)
-makeTileToggle(homeEspGrid, "Show FOV", "Aim radius circle", Config.Aimbot.ShowFOV, function(v) Config.Aimbot.ShowFOV = v end)
-makeTileToggle(homeEspGrid, "Fixed Spot", "Locked point", Config.Combat.FixedSpotEnabled, function(v)
+setShowFov = makeTileToggle(homeEspGrid, "Show FOV", "Aim radius circle", Config.Aimbot.ShowFOV, function(v) Config.Aimbot.ShowFOV = v end)
+setFixedSpot = makeTileToggle(homeEspGrid, "Fixed Spot", "Locked point", Config.Combat.FixedSpotEnabled, function(v)
 	Config.Combat.FixedSpotEnabled = v
 	if v and not lockedSpotPos then captureCurrentAimSpot() end
 	updateSpotMarker()
 end)
 
--- COMBAT PAGE
 local aimGrid = createBlock(combatPage, "Aimbot", { "Head", "Torso", "Root" }, "Head", function(partName)
-	if partName == "Head" then Config.Aimbot.TargetPart = "Head"
-	elseif partName == "Torso" then Config.Aimbot.TargetPart = "UpperTorso"
-	elseif partName == "Root" then Config.Aimbot.TargetPart = "HumanoidRootPart"
+	if partName == "Head" then
+		Config.Aimbot.TargetPart = "Head"
+	elseif partName == "Torso" then
+		Config.Aimbot.TargetPart = "UpperTorso"
+	elseif partName == "Root" then
+		Config.Aimbot.TargetPart = "HumanoidRootPart"
 	end
 end, 3)
 setAimEnabled = makeTileToggle(aimGrid, "Aimbot Enabled", "Hold or always on", Config.Aimbot.Enabled, function(v) Config.Aimbot.Enabled = v end)
 setAlwaysOn = makeTileToggle(aimGrid, "Always On", "Ignore aim key", Config.Aimbot.AlwaysOn, function(v) Config.Aimbot.AlwaysOn = v end)
 makeTileToggle(aimGrid, "Team Check", "Skip teammates", Config.Aimbot.TeamCheck, function(v) Config.Aimbot.TeamCheck = v end)
 makeTileToggle(aimGrid, "Wall Check", "Visibility raycast", Config.Aimbot.WallCheck, function(v) Config.Aimbot.WallCheck = v end)
-setShowFov = makeTileToggle(aimGrid, "Show FOV", "Circle overlay", Config.Aimbot.ShowFOV, function(v) Config.Aimbot.ShowFOV = v end)
+makeTileToggle(aimGrid, "Show FOV", "Circle overlay", Config.Aimbot.ShowFOV, function(v) Config.Aimbot.ShowFOV = v end)
 makeTileCycle(aimGrid, "Target Part", TARGET_PARTS, Config.Aimbot.TargetPart, function(p) Config.Aimbot.TargetPart = p end)
 makeTileSlider(aimGrid, "Smoothness", 1, 20, Config.Aimbot.Smoothness, 1, function(v) Config.Aimbot.Smoothness = v end)
 makeTileSlider(aimGrid, "FOV Radius", 30, 800, Config.Aimbot.FOV, 5, function(v) Config.Aimbot.FOV = v end)
 makeTileSlider(aimGrid, "Prediction", 0, 0.5, Config.Aimbot.Prediction, 0.01, function(v) Config.Aimbot.Prediction = v end)
 
 local spotGrid = createBlock(combatPage, "Fixed Bullet Spot", nil, nil, nil, 3)
-setFixedSpot = makeTileToggle(spotGrid, "Fixed Spot", "Aim locked point", Config.Combat.FixedSpotEnabled, function(v)
+makeTileToggle(spotGrid, "Fixed Spot", "Aim locked point", Config.Combat.FixedSpotEnabled, function(v)
 	Config.Combat.FixedSpotEnabled = v
 	if v and not lockedSpotPos then captureCurrentAimSpot() end
 	updateSpotMarker()
 end)
-makeTileToggle(spotGrid, "Spot Marker", "3D world ball", Config.Combat.ShowSpotMarker, function(v)
-	Config.Combat.ShowSpotMarker = v
-	updateSpotMarker()
-end)
+makeTileToggle(spotGrid, "Spot Marker", "3D world ball", Config.Combat.ShowSpotMarker, function(v) Config.Combat.ShowSpotMarker = v; updateSpotMarker() end)
 makeTileAction(spotGrid, "Lock Spot", "Save current aim", function(_, sLbl)
 	captureCurrentAimSpot()
 	Config.Combat.FixedSpotEnabled = true
@@ -1609,7 +1625,6 @@ makeTileAction(spotGrid, "Clear Spot", "Remove marker", function(_, sLbl)
 	sLbl.Text = "Cleared"
 end)
 
--- VISUALS PAGE
 local espGrid = createBlock(visualsPage, "ESP & Chams", { "Enemies", "All", "Off" }, "Enemies", function(mode)
 	if mode == "Enemies" then
 		Config.Chams.ShowEnemies = true
@@ -1653,9 +1668,7 @@ makeTileToggle(lightGrid, "Particles", "Mono dots", Config.MonoTheme.SnowflakesE
 	snowContainer.Visible = v
 end)
 
--- CONFIG PAGE (LEGIT, 50/50, DETECTED + SAVO CONFIG SAVE / LOAD)
 local savedCustomConfigs = {}
-
 local function snapshotConfig()
 	return {
 		Aimbot = {
@@ -1700,20 +1713,17 @@ local function restoreSnapshot(snap)
 	Config.Aimbot.Prediction = snap.Aimbot.Prediction
 	Config.Aimbot.FOV = snap.Aimbot.FOV
 	Config.Aimbot.MaxDistance = snap.Aimbot.MaxDistance
-
 	Config.Chams.Enabled = snap.Chams.Enabled
 	Config.Chams.ShowEnemies = snap.Chams.ShowEnemies
 	Config.Chams.ShowTeammates = snap.Chams.ShowTeammates
 	Config.Chams.FillTransparency = snap.Chams.FillTransparency
 	Config.Chams.OutlineTransparency = snap.Chams.OutlineTransparency
-
 	Config.Visuals.FullbrightEnabled = snap.Visuals.FullbrightEnabled
 	Config.Visuals.Brightness = snap.Visuals.Brightness
 	Config.Visuals.ESP.ShowHP = snap.Visuals.ShowHP
 	Config.Visuals.ESP.ShowArmour = snap.Visuals.ShowArmour
 	Config.Visuals.ESP.ShowWeapon = snap.Visuals.ShowWeapon
 	Config.Visuals.ESP.ShowDistance = snap.Visuals.ShowDistance
-
 	if setAimEnabled then setAimEnabled(Config.Aimbot.Enabled, true) end
 	if setAlwaysOn then setAlwaysOn(Config.Aimbot.AlwaysOn, true) end
 	if setShowFov then setShowFov(Config.Aimbot.ShowFOV, true) end
@@ -1726,21 +1736,11 @@ local function restoreSnapshot(snap)
 end
 
 local presetCfgGrid = createBlock(configPage, "Config Presets", nil, nil, nil, 3)
-makeTileAction(presetCfgGrid, "LEGIT", "Smooth aim & wallcheck", function(_, sLbl)
-	applyPresetConfig("LEGIT")
-	sLbl.Text = "Applied"
-end)
-makeTileAction(presetCfgGrid, "50/50", "Balanced FOV & smooth", function(_, sLbl)
-	applyPresetConfig("50/50")
-	sLbl.Text = "Applied"
-end)
-makeTileAction(presetCfgGrid, "DETECTED", "Full lock & high FOV", function(_, sLbl)
-	applyPresetConfig("DETECTED")
-	sLbl.Text = "Applied"
-end)
+makeTileAction(presetCfgGrid, "LEGIT", "Smooth aim & wallcheck", function(_, sLbl) applyPresetConfig("LEGIT"); sLbl.Text = "Applied" end)
+makeTileAction(presetCfgGrid, "50/50", "Balanced FOV & smooth", function(_, sLbl) applyPresetConfig("50/50"); sLbl.Text = "Applied" end)
+makeTileAction(presetCfgGrid, "DETECTED", "Full lock & high FOV", function(_, sLbl) applyPresetConfig("DETECTED"); sLbl.Text = "Applied" end)
 
-local customCfgGrid = createBlock(configPage, "Custom Configs (Savo)", nil, nil, nil, 3)
-
+local customCfgGrid = createBlock(configPage, "Custom Configs (Save)", nil, nil, nil, 3)
 local cfgNameBox = Instance.new("TextBox")
 cfgNameBox.BackgroundColor3 = TILE_BG
 cfgNameBox.Text = "MyConfig1"
@@ -1761,7 +1761,7 @@ makeTileAction(customCfgGrid, "Save Config", "Save current settings", function(_
 	savedCustomConfigs[name] = snapshotConfig()
 	if writefile then
 		pcall(function()
-			writefile("murkiz_cfg_" .. name .. ".json", game:GetService("HttpService"):JSONEncode(savedCustomConfigs[name]))
+			writefile("murkiz_cfg_" .. name .. ".json", HttpService:JSONEncode(savedCustomConfigs[name]))
 		end)
 	end
 	sLbl.Text = "Saved: " .. name
@@ -1775,7 +1775,7 @@ makeTileAction(customCfgGrid, "Load Config", "Load by name", function(_, sLbl)
 		local fileName = "murkiz_cfg_" .. name .. ".json"
 		if isfile(fileName) then
 			pcall(function()
-				snap = game:GetService("HttpService"):JSONDecode(readfile(fileName))
+				snap = HttpService:JSONDecode(readfile(fileName))
 				savedCustomConfigs[name] = snap
 			end)
 		end
@@ -1787,30 +1787,13 @@ makeTileAction(customCfgGrid, "Load Config", "Load by name", function(_, sLbl)
 	end
 end)
 
--- PAID VERSION ONLY PAGE
-local PaidConfig = {
-	SilentLockAssist = false,
-	RadarOverlay     = false,
-	AutoLootPing     = false,
-	PriorityTarget   = false,
-}
-
 local paidGrid = createBlock(paidPage, "PAID VERSION ONLY", nil, nil, nil, 2)
-makePaidTileToggle(paidGrid, "Priority Target Lock", "Requires Paid License", function(v)
-	PaidConfig.PriorityTarget = hasPaidAccess() and v or false
-end)
-makePaidTileToggle(paidGrid, "Target Assist Mode", "Requires Paid License", function(v)
-	PaidConfig.SilentLockAssist = hasPaidAccess() and v or false
-end)
-makePaidTileToggle(paidGrid, "Extended Radar View", "Requires Paid License", function(v)
-	PaidConfig.RadarOverlay = hasPaidAccess() and v or false
-end)
-makePaidTileToggle(paidGrid, "Auto Spot Highlight", "Requires Paid License", function(v)
-	PaidConfig.AutoLootPing = hasPaidAccess() and v or false
-end)
+makePaidTileToggle(paidGrid, "Priority Target Lock", "Requires Paid License", function(v) PaidConfig.PriorityTarget = hasPaidAccess() and v or false end)
+makePaidTileToggle(paidGrid, "Target Assist Mode", "Requires Paid License", function(v) PaidConfig.SilentLockAssist = hasPaidAccess() and v or false end)
+makePaidTileToggle(paidGrid, "Extended Radar View", "Requires Paid License", function(v) PaidConfig.RadarOverlay = hasPaidAccess() and v or false end)
+makePaidTileToggle(paidGrid, "Auto Spot Highlight", "Requires Paid License", function(v) PaidConfig.AutoLootPing = hasPaidAccess() and v or false end)
 
 local paidAuthGrid = createBlock(paidPage, "License Control", nil, nil, nil, 3)
-
 local keyBox = Instance.new("TextBox")
 keyBox.BackgroundColor3 = TILE_BG
 keyBox.Text = ""
@@ -1830,10 +1813,14 @@ makeTileAction(paidAuthGrid, "Verify Key", "Status: LOCKED", function(tLbl, sLbl
 	if VALID_PAID_KEYS[k] then
 		PaidAccess.Unlocked = true
 		sLbl.Text = "UNLOCKED"
-		for _, item in ipairs(paidFeatureSetters) do item.refresh() end
+		for _, item in ipairs(paidFeatureSetters) do
+			item.refresh()
+		end
 	else
 		PaidAccess.Unlocked = false
-		for _, item in ipairs(paidFeatureSetters) do item.disable() end
+		for _, item in ipairs(paidFeatureSetters) do
+			item.disable()
+		end
 		sLbl.Text = "INVALID KEY"
 	end
 	tLbl.Text = hasPaidAccess() and "Verified" or "Verify Key"
@@ -1845,29 +1832,10 @@ makeTileAction(paidAuthGrid, "Lock Paid", "Disable features", function(_, sLbl)
 	PaidConfig.RadarOverlay = false
 	PaidConfig.AutoLootPing = false
 	PaidConfig.PriorityTarget = false
-	for _, item in ipairs(paidFeatureSetters) do item.disable() end
+	for _, item in ipairs(paidFeatureSetters) do
+		item.disable()
+	end
 	sLbl.Text = "LOCKED"
-end)
-
--- SETTINGS PAGE
-local sysGrid = createBlock(settingsPage, "Menu & Script", nil, nil, nil, 3)
-makeTileToggle(sysGrid, "Toggle Sounds", "Click audio", Config.Menu.SoundsEnabled, function(v) Config.Menu.SoundsEnabled = v end)
-makeTileAction(sysGrid, "Hide Menu", "RightShift", function()
-	setMenuOpen(false)
-end)
-makeTileAction(sysGrid, "Unload Script", "Destroy UI", function()
-	if isDestroyed then return end
-	isDestroyed = true
-	setMenuMouse(false)
-	pcall(function() RunService:UnbindFromRenderStep(AIM_BIND_NAME) end)
-	for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
-	table.clear(connections)
-	clearAllHighlights()
-	clearAllEsp()
-	clearSpotMarker()
-	restoreLighting()
-	pcall(function() soundFolder:Destroy() end)
-	pcall(function() gui:Destroy() end)
 end)
 
 local function setMenuOpen(open)
@@ -1876,6 +1844,26 @@ local function setMenuOpen(open)
 	main.Visible = open
 	setMenuMouse(open)
 end
+
+local sysGrid = createBlock(settingsPage, "Menu & Script", nil, nil, nil, 3)
+makeTileToggle(sysGrid, "Toggle Sounds", "Click audio", Config.Menu.SoundsEnabled, function(v) Config.Menu.SoundsEnabled = v end)
+makeTileAction(sysGrid, "Hide Menu", "RightShift", function() setMenuOpen(false) end)
+makeTileAction(sysGrid, "Unload Script", "Destroy UI", function()
+	if isDestroyed then return end
+	isDestroyed = true
+	setMenuMouse(false)
+	pcall(function() RunService:UnbindFromRenderStep(AIM_BIND_NAME) end)
+	for _, c in ipairs(connections) do
+		pcall(function() c:Disconnect() end)
+	end
+	table.clear(connections)
+	clearAllHighlights()
+	clearAllEsp()
+	clearSpotMarker()
+	restoreLighting()
+	pcall(function() soundFolder:Destroy() end)
+	pcall(function() gui:Destroy() end)
+end)
 
 track(hideTopBtn.MouseButton1Click:Connect(function()
 	playToggleSound(false)
@@ -1888,9 +1876,6 @@ if Config.Visuals.FullbrightEnabled then
 	applyFullbright()
 end
 
-------------------------------------------------------------------
--- INPUT + LOW-LAG VISUAL LOOP
-------------------------------------------------------------------
 track(UserInputService.InputBegan:Connect(function(i, gpe)
 	if isDestroyed then return end
 	if not gpe and i.KeyCode == Config.Menu.ToggleKey then
@@ -1898,17 +1883,13 @@ track(UserInputService.InputBegan:Connect(function(i, gpe)
 		return
 	end
 	if matchesAimKey(i) then aimHeld = true end
-	if i.UserInputType == Enum.UserInputType.MouseButton1 then
-		firingHeld = true
-	end
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then firingHeld = true end
 end))
 
 track(UserInputService.InputEnded:Connect(function(i)
 	if isDestroyed then return end
 	if matchesAimKey(i) then aimHeld = false end
-	if i.UserInputType == Enum.UserInputType.MouseButton1 then
-		firingHeld = false
-	end
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then firingHeld = false end
 end))
 
 local acc = 0
@@ -1935,7 +1916,11 @@ track(RunService.RenderStepped:Connect(function(dt)
 					curY = -10
 					curX = math.random(10, mw - 10)
 				end
-				if curX < 4 then curX = mw - 6 elseif curX > mw - 6 then curX = 4 end
+				if curX < 4 then
+					curX = mw - 6
+				elseif curX > mw - 6 then
+					curX = 4
+				end
 				f.obj.Position = UDim2.fromOffset(curX, curY)
 			end
 		end
